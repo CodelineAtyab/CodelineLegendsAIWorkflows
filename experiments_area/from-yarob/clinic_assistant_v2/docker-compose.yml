@@ -1,0 +1,117 @@
+# Clinic Assistant v2: Qdrant, four FastMCP servers and FastAPI on one network.
+#
+#   cp .env.example .env      # fill in your own values (never commit .env)
+#   docker compose up --build
+#   docker compose run --rm ingestion     # load the PDFs into Qdrant
+#
+# Secrets come only from .env through ${VAR}. Each service gets just the
+# variables it needs: the domain MCP servers never see the Google or OpenAI
+# keys, and FastAPI never sees the Qdrant settings.
+name: clinic-assistant-v2
+
+x-mcp-healthcheck: &mcp-healthcheck
+  test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"MCP_PORT\"]}/health')"]
+  interval: 5s
+  timeout: 3s
+  retries: 10
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks: [clinic-net]
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  appointments-mcp:
+    build: { context: ., dockerfile: servers/appointments/Dockerfile }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      MCP_PORT: "8001"
+    ports:
+      - "8001:8001"
+    networks: [clinic-net]
+    healthcheck: *mcp-healthcheck
+
+  pharmacy-mcp:
+    build: { context: ., dockerfile: servers/pharmacy/Dockerfile }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      MCP_PORT: "8002"
+    ports:
+      - "8002:8002"
+    networks: [clinic-net]
+    healthcheck: *mcp-healthcheck
+
+  records-mcp:
+    build: { context: ., dockerfile: servers/records/Dockerfile }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      MCP_PORT: "8003"
+    ports:
+      - "8003:8003"
+    networks: [clinic-net]
+    healthcheck: *mcp-healthcheck
+
+  knowledge-mcp:
+    build: { context: ., dockerfile: servers/knowledge/Dockerfile }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      MCP_PORT: "8004"
+    ports:
+      - "8004:8004"
+    networks: [clinic-net]
+    depends_on:
+      qdrant: { condition: service_healthy }
+    healthcheck: *mcp-healthcheck
+
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
+      STAFF_EMAILS: ${STAFF_EMAILS:-}
+      CHAT_MODEL: ${CHAT_MODEL:-gpt-4o-mini}
+      # Inside the network the MCP servers are reached by service name.
+      APPOINTMENTS_MCP_URL: http://appointments-mcp:8001/mcp
+      PHARMACY_MCP_URL: http://pharmacy-mcp:8002/mcp
+      RECORDS_MCP_URL: http://records-mcp:8003/mcp
+      KNOWLEDGE_MCP_URL: http://knowledge-mcp:8004/mcp
+    ports:
+      - "8000:8000"
+    networks: [clinic-net]
+    depends_on:
+      appointments-mcp: { condition: service_healthy }
+      pharmacy-mcp: { condition: service_healthy }
+      records-mcp: { condition: service_healthy }
+      knowledge-mcp: { condition: service_healthy }
+
+  # One-off job, not started by "up":  docker compose run --rm ingestion
+  ingestion:
+    build: { context: ., dockerfile: ingestion/Dockerfile }
+    profiles: [ingest]
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+    networks: [clinic-net]
+    depends_on:
+      qdrant: { condition: service_healthy }
+
+networks:
+  clinic-net:
+    name: clinic-net
+
+volumes:
+  qdrant-data:
