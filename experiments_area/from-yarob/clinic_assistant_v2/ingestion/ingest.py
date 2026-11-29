@@ -16,9 +16,21 @@ from pathlib import Path
 
 from pypdf import PdfReader
 from qdrant_client import AsyncQdrantClient
-from qdrant_client.models import Distance, FieldCondition, Filter, MatchValue, PointStruct, VectorParams
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    MatchValue,
+    PointStruct,
+    VectorParams,
+)
 
-from common.rag import COLLECTION_NAME, EMBEDDING_DIMENSIONS, create_qdrant_client, embed_texts
+from common.rag import (
+    COLLECTION_NAME,
+    EMBEDDING_DIMENSIONS,
+    create_qdrant_client,
+    embed_texts,
+)
 
 PDF_DIR = Path(os.environ.get("PDF_DIR", Path(__file__).parent / "pdfs"))
 CHUNK_WORDS = 50

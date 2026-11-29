@@ -53,9 +53,11 @@ async def search_clinic_docs(query: str, top_k: int = DEFAULT_TOP_K) -> list[dic
     except (OpenAIError, ApiException) as error:
         logger.error("Search failed: %s", error)
         return {"error": "clinic knowledge base is unavailable"}
+    # Every point written by ingestion has a payload; skip any that do not.
     return [
         {"text": point.payload["text"], "source": point.payload["source"], "score": round(point.score, 4)}
         for point in response.points
+        if point.payload
     ]
 
 

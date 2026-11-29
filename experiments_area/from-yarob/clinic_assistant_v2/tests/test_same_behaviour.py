@@ -1,8 +1,9 @@
 """Booking, pharmacy and clinic-doc tools give the same results as before the refactor."""
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 
 from common.auth import ALL_SCOPES, SCOPE_PHARMACY_WRITE, UNAUTHORIZED
+from servers.appointments.server import CLINIC_TIMEZONE
 from tests.conftest import USER_A, call_tool, make_token, next_weekday
 
 TOKEN = make_token(USER_A)
@@ -36,7 +37,7 @@ async def test_cancelled_slot_can_be_booked_again(mcp_urls):
 
 async def test_booking_validation_errors(mcp_urls):
     url = mcp_urls["appointments"]
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    yesterday = (datetime.now(CLINIC_TIMEZONE).date() - timedelta(days=1)).isoformat()
     cases = [
         ({"doctor": "Dr. Nobody", "date": next_weekday("Sunday"), "time": "10:00"}, "unknown doctor"),
         ({"doctor": "Dr. Sara Al-Harthy", "date": "05/01/2027", "time": "10:00"}, "YYYY-MM-DD"),

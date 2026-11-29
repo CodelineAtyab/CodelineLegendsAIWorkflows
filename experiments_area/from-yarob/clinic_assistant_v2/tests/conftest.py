@@ -16,7 +16,8 @@ import re
 import socket
 import threading
 import time
-from datetime import date, timedelta
+from collections.abc import Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import jwt
@@ -29,16 +30,18 @@ from qdrant_client import AsyncQdrantClient
 
 # A throwaway value used only by the tests; the real one lives in .env.
 TEST_JWT_SECRET = "test-only-secret-not-used-anywhere-else-0123456789-0123456789-0123456789"
+# Set before the project modules below are imported.
 os.environ["JWT_SECRET"] = TEST_JWT_SECRET
 
-from common.auth import ALL_SCOPES, JWT_ALGORITHM  # noqa: E402  (needs JWT_SECRET first)
-from common.mcp_app import MCP_PATH  # noqa: E402
-from common.rag import EMBEDDING_DIMENSIONS  # noqa: E402
-from ingestion.ingest import PDF_DIR, ingest_folder  # noqa: E402
-from servers.appointments import server as appointments_server  # noqa: E402
-from servers.knowledge import server as knowledge_server  # noqa: E402
-from servers.pharmacy import server as pharmacy_server  # noqa: E402
-from servers.records import server as records_server  # noqa: E402
+from common.auth import ALL_SCOPES, JWT_ALGORITHM
+from common.mcp_app import MCP_PATH
+from common.rag import EMBEDDING_DIMENSIONS
+from ingestion.ingest import PDF_DIR, ingest_folder
+from servers.appointments import server as appointments_server
+from servers.appointments.server import CLINIC_TIMEZONE
+from servers.knowledge import server as knowledge_server
+from servers.pharmacy import server as pharmacy_server
+from servers.records import server as records_server
 
 USER_A = "user-a"
 USER_B = "user-b"
@@ -72,7 +75,7 @@ async def call_tool(url: str, tool: str, arguments: dict | None = None, token: s
 
 def next_weekday(weekday_name: str, weeks_ahead: int = 1) -> str:
     """A future date (YYYY-MM-DD) on the given weekday."""
-    day = date.today() + timedelta(days=1)
+    day = datetime.now(CLINIC_TIMEZONE).date() + timedelta(days=1)
     while day.strftime("%A") != weekday_name:
         day += timedelta(days=1)
     return (day + timedelta(weeks=weeks_ahead - 1)).isoformat()
@@ -118,7 +121,7 @@ def knowledge_qdrant() -> AsyncQdrantClient:
 
 
 @pytest.fixture(scope="session")
-def mcp_urls(knowledge_qdrant) -> dict[str, str]:
+def mcp_urls(knowledge_qdrant) -> Iterator[dict[str, str]]:
     """Start the four MCP servers once for the whole test run."""
     knowledge_server.qdrant = knowledge_qdrant
     knowledge_server.embed_texts = fake_embed_texts

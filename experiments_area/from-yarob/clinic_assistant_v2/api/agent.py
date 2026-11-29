@@ -58,6 +58,9 @@ class AgentContext:
     access_token: str
 
 
+ClinicAgent = CompiledStateGraph[MessagesState, AgentContext, MessagesState, MessagesState]
+
+
 class ToolCallingModel(Protocol):
     """What the graph needs from a chat model (ChatOpenAI satisfies it)."""
 
@@ -129,7 +132,7 @@ class McpToolbox:
         return "".join(block.text for block in result.content if isinstance(block, TextContent))
 
 
-def build_agent(model: ToolCallingModel, toolbox: McpToolbox) -> CompiledStateGraph:
+def build_agent(model: ToolCallingModel, toolbox: McpToolbox) -> ClinicAgent:
     """Graph: assistant -> (tool calls?) -> tools -> assistant ... -> END.
 
     Conversation memory is kept per thread; FastAPI uses the verified `sub`
@@ -144,8 +147,9 @@ def build_agent(model: ToolCallingModel, toolbox: McpToolbox) -> CompiledStateGr
 
     async def run_tools(state: MessagesState, runtime: Runtime[AgentContext]) -> dict:
         last_message = state["messages"][-1]
+        tool_calls = last_message.tool_calls if isinstance(last_message, AIMessage) else []
         results = []
-        for tool_call in last_message.tool_calls:
+        for tool_call in tool_calls:
             content = await toolbox.call(tool_call["name"], tool_call["args"], runtime.context.access_token)
             results.append(ToolMessage(content=content, tool_call_id=tool_call["id"]))
         return {"messages": results}
@@ -165,6 +169,6 @@ def build_agent(model: ToolCallingModel, toolbox: McpToolbox) -> CompiledStateGr
     return graph.compile(checkpointer=InMemorySaver())
 
 
-def build_default_agent() -> CompiledStateGraph:
+def build_default_agent() -> ClinicAgent:
     """The production agent: OpenAI chat model + the four MCP servers."""
     return build_agent(ChatOpenAI(model=CHAT_MODEL, temperature=0), McpToolbox(MCP_SERVER_URLS))

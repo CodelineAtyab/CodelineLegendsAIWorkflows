@@ -8,9 +8,10 @@ Data lives in memory (seeded for two test users) and resets on restart.
 """
 
 import asyncio
+import datetime
 import os
+import re
 import uuid
-from datetime import datetime
 
 from common.auth import (
     SCOPE_APPOINTMENTS_READ,
@@ -21,8 +22,11 @@ from common.auth import (
 from common.mcp_app import create_server, run_server
 
 PORT = int(os.environ.get("MCP_PORT", "8001"))
-DATE_FORMAT = "%Y-%m-%d"
-TIME_FORMAT = "%H:%M"
+# "Today" and "in the past" are judged in the clinic's own time zone, not the
+# server's (a container usually runs on UTC). Oman has no daylight saving.
+CLINIC_TIMEZONE = datetime.timezone(datetime.timedelta(hours=4), "Asia/Muscat")
+DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+TIME_PATTERN = re.compile(r"\d{2}:\d{2}")
 
 # Same doctors and working days as the doctors PDF in ingestion/pdfs.
 DOCTORS = {
@@ -73,12 +77,15 @@ def validate_slot(doctor: str, day: str, time: str) -> str | None:
     """Return an error message, or None if the slot can be booked."""
     if doctor not in DOCTORS:
         return f"unknown doctor; choose one of: {', '.join(DOCTORS)}"
+    format_error = "date must be YYYY-MM-DD and time must be HH:MM"
+    if not (DATE_PATTERN.fullmatch(day) and TIME_PATTERN.fullmatch(time)):
+        return format_error
     try:
-        visit_date = datetime.strptime(day, DATE_FORMAT).date()
-        datetime.strptime(time, TIME_FORMAT)
+        visit_date = datetime.date.fromisoformat(day)
+        datetime.time.fromisoformat(time)
     except ValueError:
-        return "date must be YYYY-MM-DD and time must be HH:MM"
-    if visit_date < datetime.now().date():
+        return format_error
+    if visit_date < datetime.datetime.now(CLINIC_TIMEZONE).date():
         return "date is in the past"
     weekday = visit_date.strftime("%A")
     if weekday not in DOCTORS[doctor]["days"]:

@@ -17,6 +17,7 @@ import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
+from typing import Annotated
 from urllib.parse import urlencode
 
 import httpx
@@ -24,12 +25,11 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import RedirectResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_core.messages import HumanMessage
-from langgraph.graph.state import CompiledStateGraph
 from openai import OpenAIError
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
-from api.agent import AgentContext, build_default_agent
+from api.agent import AgentContext, ClinicAgent, build_default_agent
 from common.auth import (
     ALL_SCOPES,
     SCOPE_PHARMACY_WRITE,
@@ -84,7 +84,7 @@ class TokenResponse(BaseModel):
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def create_app(agent: CompiledStateGraph | None = None, google_http: httpx.AsyncClient | None = None) -> FastAPI:
+def create_app(agent: ClinicAgent | None = None, google_http: httpx.AsyncClient | None = None) -> FastAPI:
     """Build the app. Tests pass a fake agent and a mocked Google HTTP client."""
 
     @asynccontextmanager
@@ -160,7 +160,9 @@ def create_app(agent: CompiledStateGraph | None = None, google_http: httpx.Async
         response.delete_cookie(STATE_COOKIE)
         return TokenResponse(access_token=token, email=email)
 
-    def current_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> tuple[str, dict]:
+    def current_token(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    ) -> tuple[str, dict]:
         if credentials is None:
             raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
         try:
@@ -171,7 +173,7 @@ def create_app(agent: CompiledStateGraph | None = None, google_http: httpx.Async
 
     @app.post("/chat", response_model=ChatReply)
     async def chat(body: ChatRequest, request: Request,
-                   auth: tuple[str, dict] = Depends(current_token)) -> ChatReply:
+                   auth: Annotated[tuple[str, dict], Depends(current_token)]) -> ChatReply:
         """Run the agent for the signed-in user; the identity comes only from the JWT."""
         token, claims = auth
         try:

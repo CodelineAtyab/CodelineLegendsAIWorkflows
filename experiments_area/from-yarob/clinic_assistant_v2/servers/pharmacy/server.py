@@ -7,16 +7,22 @@ same for every authorized caller; the scope decides who may change it.
 
 import asyncio
 import os
+from typing import Any
 
-from common.auth import SCOPE_PHARMACY_READ, SCOPE_PHARMACY_WRITE, UNAUTHORIZED, authorize_request
+from common.auth import (
+    SCOPE_PHARMACY_READ,
+    SCOPE_PHARMACY_WRITE,
+    UNAUTHORIZED,
+    authorize_request,
+)
 from common.mcp_app import create_server, run_server
 
 PORT = int(os.environ.get("MCP_PORT", "8002"))
 
 
-def seed_inventory() -> dict[str, dict]:
+def seed_inventory() -> dict[str, dict[str, Any]]:
     """Starting stock, keyed by lower-case item name."""
-    items = [
+    items: list[dict[str, Any]] = [
         {"item": "Paracetamol 500mg", "quantity": 120, "unit": "tablets"},
         {"item": "Amoxicillin 250mg", "quantity": 40, "unit": "capsules"},
         {"item": "Cetirizine 10mg", "quantity": 60, "unit": "tablets"},
@@ -25,7 +31,7 @@ def seed_inventory() -> dict[str, dict]:
     return {item["item"].lower(): item for item in items}
 
 
-inventory: dict[str, dict] = seed_inventory()
+inventory: dict[str, dict[str, Any]] = seed_inventory()
 inventory_lock = asyncio.Lock()
 
 mcp = create_server("pharmacy-inventory", "View and restock the clinic pharmacy inventory.")

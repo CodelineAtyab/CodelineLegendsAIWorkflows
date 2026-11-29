@@ -19,9 +19,22 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from openai import OpenAIError
 
 from api.agent import McpToolbox, build_agent
-from api.main import GOOGLE_TOKEN_URL, GOOGLE_USERINFO_URL, PATIENT_SCOPES, STATE_COOKIE, create_app
+from api.main import (
+    GOOGLE_TOKEN_URL,
+    GOOGLE_USERINFO_URL,
+    PATIENT_SCOPES,
+    STATE_COOKIE,
+    create_app,
+)
 from common.auth import ALL_SCOPES, JWT_ALGORITHM
-from tests.conftest import ID_QUESTION, TEST_JWT_SECRET, USER_A, USER_B, call_tool, make_token
+from tests.conftest import (
+    ID_QUESTION,
+    TEST_JWT_SECRET,
+    USER_A,
+    USER_B,
+    call_tool,
+    make_token,
+)
 
 GOOGLE_SUB = "109876543210987654321"
 GOOGLE_EMAIL = "patient@example.com"
@@ -42,7 +55,7 @@ class ScriptedModel:
         self.bound_tool_names: set[str] = set()
         self.seen_messages: list = []
 
-    def bind_tools(self, tools: list[dict]) -> "ScriptedModel":
+    def bind_tools(self, tools: list[dict]) -> ScriptedModel:
         self.bound_tool_names = {tool["function"]["name"] for tool in tools}
         return self
 
@@ -86,7 +99,7 @@ def chat_client(mcp_urls: dict[str, str], model: ScriptedModel) -> TestClient:
     return TestClient(create_app(agent=build_agent(model, McpToolbox(mcp_urls)), google_http=google_mock()))
 
 
-def sign_in(client: TestClient) -> httpx.Response:
+def sign_in(client: TestClient):
     login = client.get("/auth/login", follow_redirects=False)
     state = parse_qs(urlparse(login.headers["location"]).query)["state"][0]
     return client.get("/auth/callback", params={"code": "google-code", "state": state})
