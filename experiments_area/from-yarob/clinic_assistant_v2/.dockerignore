@@ -1,0 +1,10 @@
+# Keep secrets, local environments and tests out of every image.
+.env
+.env.*
+.venv
+**/__pycache__
+**/*.py[oc]
+.pytest_cache
+.git
+tests
+docs

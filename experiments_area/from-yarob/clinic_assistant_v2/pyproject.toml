@@ -1,0 +1,45 @@
+[project]
+name = "clinic-assistant-v2"
+version = "0.1.0"
+description = "Clinic RAG assistant v2: FastAPI + LangGraph agent calling Dockerised FastMCP servers with Google OAuth and JWT"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastmcp>=4.2.6",
+    "httpx>=0.29.0",
+    "pyjwt>=2.15.1",
+]
+
+[dependency-groups]
+api = [
+    "fastapi>=0.165.0",
+    "langchain-openai>=1.8.5",
+    "langgraph>=1.2.24",
+    "uvicorn>=0.55.0",
+]
+dev = [
+    "fpdf2>=2.9.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+ingestion = [
+    "openai>=3.60.0",
+    "pypdf>=7.2.0",
+    "qdrant-client>=1.20.0",
+]
+knowledge = [
+    "openai>=3.60.0",
+    "qdrant-client>=1.20.0",
+]
+
+[tool.uv]
+# Local runs and tests get every group; each Dockerfile installs only its own.
+default-groups = "all"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# -v: one PASSED/FAILED line per test; -ra: reasons for every non-pass at the end.
+addopts = "-v -ra"
+filterwarnings = ["ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:langsmith"]
